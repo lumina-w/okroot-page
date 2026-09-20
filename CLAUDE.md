@@ -160,6 +160,13 @@ directory or CLI-managed history to keep in sync.
 
 ## Git
 
+Flow: `dev -> stg -> main`. All new work starts from `dev`, never from `stg` or
+`main`.
+
+> Status: only `main` exists in this repo today, and there is no `claude.yml`
+> dev agent or PR-base check yet. Until `dev` and `stg` are created, branch
+> from `main` and target it. Remove this note once they exist.
+
 **Branches:** `<type>/<kebab-case-description>`. Allowed types: `feature`,
 `fix`, `chore`, `refactor`, `docs`, `test`, `security`, e.g.
 `fix/corrupt-lockfile-yargs`, `chore/remove-vendored-frontend-design-skill`.
@@ -175,9 +182,37 @@ after the colon, no trailing period, under ~72 characters, no em-dash
 `main` is squashed to a single commit, so recent merged PR titles are the only
 evidence of the earlier convention.
 
-**Never push directly to `main`.** Netlify deploys to production
-(`okroot.co`) on every push to `main` (`netlify.toml` + CI both trigger on
-it). All changes go through a PR.
+**Pull requests:** the title follows the commit convention above (PRs are
+squash-merged, so the title becomes the commit). The body is in English with
+`## What`, `## Why`, `## Test plan` and `## Not verified`. Only tick a
+test-plan item you ran, naming the real command and its result.
+
+**Never push or merge directly to `dev`, `stg` or `main`.** Netlify deploys to
+production (`okroot.co`) on every push to `main` (`netlify.toml`). All changes
+go through a PR.
+
+### Claude workflow
+
+Claude may commit, push and open pull requests in this repo, but only through
+this flow, with one branch and one PR per task:
+
+1. `git fetch`, then create the task branch from an up-to-date `dev` (never
+   from `stg` or `main`), named as described above.
+2. Commit on that branch following the commit convention above, run the done
+   criteria first, and push only that branch.
+3. Open the PR with base `dev`. Merging into `dev` is squash only.
+4. Promotion is also PR-only, one stage at a time: `dev -> stg`, then
+   `stg -> main`. Never open a PR that skips a stage.
+5. Never push to or merge into `dev`, `stg` or `main`, and never merge a PR
+   unless the user says so explicitly.
+
+### Issue labels
+
+- `dev-ft-ready`: triggers the dev agent (GitHub Actions)
+- `testing-qa-ready`: triggers QA E2E (OpenClaw)
+- `testing-sec-ready`: triggers security SAST/DAST
+- `priority:critical` / `priority:high` / `priority:medium` / `priority:low`
+- `feature`, `bug`
 
 ## Commands allowed without confirmation
 
@@ -186,7 +221,8 @@ it). All changes go through a PR.
 
 ## Never do
 
-- Push or merge directly to `main` (triggers a production deploy).
+- Push or merge directly to `dev`, `stg` or `main` (`main` triggers a production
+  deploy).
 - Commit `.env` or real Supabase/GA4 values — only `.env.example` placeholders
   belong in the repo.
 - Add English copy or English routes (see UI copy rules above).
@@ -200,6 +236,9 @@ it). All changes go through a PR.
 - `npm run lint` (`astro check`) passes with no errors.
 - `npm run build` completes (this is also the only real content-schema
   validator, for `src/content/recetas/*.md`).
-- CI's `build` job (`.github/workflows/ci.yml`) mirrors both of the above;
-  `astro check` and `npm audit` are `continue-on-error` there, so they don't
-  block merge, but don't ship new lint errors regardless.
+- CI's `Typecheck & build` job (`.github/workflows/ci.yml`) runs `npm ci`,
+  `npm run lint` (`astro check`) and `npm run build`, so both commands above
+  block merge. The separate `Audit dependencies` job (`npm audit
+  --audit-level=high`) is `continue-on-error`: it reports but never blocks,
+  because the repo has unresolved advisories. CI runs on pull requests only,
+  not on push.
