@@ -160,15 +160,20 @@ directory or CLI-managed history to keep in sync.
 
 ## Git
 
-**Branches:** `<type>/<kebab-case-description>` with a Conventional Commits
-type, e.g. `fix/corrupt-lockfile-yargs`, `chore/remove-vendored-frontend-design-skill`.
+**Branches:** `<type>/<kebab-case-description>`. Allowed types: `feature`,
+`fix`, `chore`, `refactor`, `docs`, `test`, `security`, e.g.
+`fix/corrupt-lockfile-yargs`, `chore/remove-vendored-frontend-design-skill`.
 Two early PRs used `claude/<slug>` instead; that pattern isn't the current
 convention.
 
-**Commits:** Conventional Commits (`fix:`, `chore:`, `docs:`...) for the
-subject line, evidenced by recent merged PR titles. History on `main` is
-squashed to a single commit, so this is inferred from PR titles rather than a
-deep `git log`.
+**Commits:** Conventional Commits in English,
+`<type>(<scope>): <imperative summary>`, with a mandatory scope, lowercase
+after the colon, no trailing period, under ~72 characters, no em-dash
+(U+2014). Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`,
+`build`, `ci`, `chore`, `revert`. Scopes: `api`, `ui`, `db`, `auth`, `ci`,
+`deploy`, `docs`, `config`, `tests`, `security`, `deps`, `core`. History on
+`main` is squashed to a single commit, so recent merged PR titles are the only
+evidence of the earlier convention.
 
 **Never push directly to `main`.** Netlify deploys to production
 (`okroot.co`) on every push to `main` (`netlify.toml` + CI both trigger on
