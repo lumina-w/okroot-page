@@ -163,10 +163,6 @@ directory or CLI-managed history to keep in sync.
 Flow: `dev -> stg -> main`. All new work starts from `dev`, never from `stg` or
 `main`.
 
-> Status: only `main` exists in this repo today, and there is no `claude.yml`
-> dev agent or PR-base check yet. Until `dev` and `stg` are created, branch
-> from `main` and target it. Remove this note once they exist.
-
 **Branches:** `<type>/<kebab-case-description>`. Allowed types: `feature`,
 `fix`, `chore`, `refactor`, `docs`, `test`, `security`, e.g.
 `fix/corrupt-lockfile-yargs`, `chore/remove-vendored-frontend-design-skill`.
