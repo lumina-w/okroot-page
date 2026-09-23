@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Marketing landing page for **Root** (brand "OKRoot") — a personalized-nutrition
 app for celiacs, diabetics, and lactose-intolerant users. Spanish-language copy.
-Static **Astro** site, deployed to Netlify at the `okroot.co` domain root.
+Static **Astro** site, deployed to Vercel at the `okroot.co` domain root.
 
 ## Commands
 
@@ -127,26 +127,28 @@ into the `okroot-waitlist` table via PostgREST (no SDK — plain `fetch`, zero
 bundle cost) using `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY`. Astro only
 exposes env vars prefixed `PUBLIC_` to client scripts. When either var is
 missing the form runs in **optimistic-demo mode** (logs, no network) — so
-**production builds on Netlify must have both env vars set**, or signups are
+**production builds on Vercel must have both env vars set**, or signups are
 silently dropped. The anon key is public by design; Row Level Security
 (`supabase/waitlist.sql`: anon may INSERT only) protects the data. The CSP in
-`netlify.toml` already allows `connect-src https://*.supabase.co` (plus the
+`vercel.json` already allows `connect-src https://*.supabase.co` (plus the
 Google Tag Manager / Analytics origins used by GA4).
 
 GA4 reads one more public env var, `PUBLIC_GA_ID` (the `G-XXXXXXXXXX`
 measurement ID). It's optional: leave it unset and no analytics script ever
 loads. See `.env.example` for both Supabase and GA4 vars.
 
-## Deploy (Netlify)
+## Deploy (Vercel)
 
-`netlify.toml` is the source of truth: build → `dist`, strict security headers
-including a tight CSP, and immutable caching for hashed `/_astro/*`. The site
+Vercel builds with the Astro preset (`npm run build` → `dist`, Node from
+`engines` in `package.json`). `vercel.json` is the source of truth for strict
+security headers including a tight CSP, and immutable caching for hashed
+`/_astro/*`. The site
 serves at the domain root (`site: "https://okroot.co"` in `astro.config.mjs`).
-There is no SPA redirect — Astro emits a real HTML file per route, and Netlify
+There is no SPA redirect — Astro emits a real HTML file per route, and Vercel
 serves `404.html` for unknown paths.
 
-Set `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` in Netlify env vars (Site
-settings → Environment variables) and run `supabase/waitlist.sql` against the
+Set `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` in Vercel env vars (Project
+→ Settings → Environment Variables, Production and Preview) and run `supabase/waitlist.sql` against the
 project, or the production waitlist form silently drops signups (see
 Configuration constants above).
 
@@ -198,8 +200,8 @@ Auto-merge is armed with the `PROMOTE_TOKEN` secret, not with the workflow's `GI
 
 <!-- shared-git-flow:end -->
 
-**Never push or merge directly to `dev`, `stg` or `main`.** Netlify deploys to
-production (`okroot.co`) on every push to `main` (`netlify.toml`). All changes
+**Never push or merge directly to `dev`, `stg` or `main`.** Vercel deploys to
+production (`okroot.co`) on every push to `main`. All changes
 go through a PR.
 
 ### Issue labels

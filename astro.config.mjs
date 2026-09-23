@@ -39,7 +39,7 @@ export default defineConfig({
     }),
   ],
   // Bundle every <script> to an external hashed file so the strict
-  // `script-src 'self'` CSP in netlify.toml allows them (no inline scripts).
+  // `script-src 'self'` CSP in vercel.json allows them (no inline scripts).
   build: {
     inlineStylesheets: "never",
   },
