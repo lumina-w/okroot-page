@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Marketing landing page for **Root** (brand "OKRoot") — a personalized-nutrition
 app for celiacs, diabetics, and lactose-intolerant users. Spanish-language copy.
-Static **Astro** site, deployed to Netlify at the `okroot.co` domain root.
+Static **Astro** site, deployed to Vercel at the `okroot.co` domain root.
 
 ## Commands
 
@@ -127,26 +127,28 @@ into the `okroot-waitlist` table via PostgREST (no SDK — plain `fetch`, zero
 bundle cost) using `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY`. Astro only
 exposes env vars prefixed `PUBLIC_` to client scripts. When either var is
 missing the form runs in **optimistic-demo mode** (logs, no network) — so
-**production builds on Netlify must have both env vars set**, or signups are
+**production builds on Vercel must have both env vars set**, or signups are
 silently dropped. The anon key is public by design; Row Level Security
 (`supabase/waitlist.sql`: anon may INSERT only) protects the data. The CSP in
-`netlify.toml` already allows `connect-src https://*.supabase.co` (plus the
+`vercel.json` already allows `connect-src https://*.supabase.co` (plus the
 Google Tag Manager / Analytics origins used by GA4).
 
 GA4 reads one more public env var, `PUBLIC_GA_ID` (the `G-XXXXXXXXXX`
 measurement ID). It's optional: leave it unset and no analytics script ever
 loads. See `.env.example` for both Supabase and GA4 vars.
 
-## Deploy (Netlify)
+## Deploy (Vercel)
 
-`netlify.toml` is the source of truth: build → `dist`, strict security headers
-including a tight CSP, and immutable caching for hashed `/_astro/*`. The site
+Vercel builds with the Astro preset (`npm run build` → `dist`, Node from
+`engines` in `package.json`). `vercel.json` is the source of truth for strict
+security headers including a tight CSP, and immutable caching for hashed
+`/_astro/*`. The site
 serves at the domain root (`site: "https://okroot.co"` in `astro.config.mjs`).
-There is no SPA redirect — Astro emits a real HTML file per route, and Netlify
+There is no SPA redirect — Astro emits a real HTML file per route, and Vercel
 serves `404.html` for unknown paths.
 
-Set `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` in Netlify env vars (Site
-settings → Environment variables) and run `supabase/waitlist.sql` against the
+Set `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` in Vercel env vars (Project
+→ Settings → Environment Variables, Production and Preview) and run `supabase/waitlist.sql` against the
 project, or the production waitlist form silently drops signups (see
 Configuration constants above).
 
@@ -164,7 +166,7 @@ directory or CLI-managed history to keep in sync.
 
 ### Shared git flow
 
-This section is identical in the six product repos: `terracore-back`, `terracore-front`, `terracore-page`, `okroot-back`, `okroot-front` and `okroot-page`. Change it in all six in the same task, or not at all.
+This section is identical in the eight Lúmina W repos: `terracore-back`, `terracore-front`, `terracore-page`, `okroot-back`, `okroot-front`, `okroot-page`, `luminaw-page` and `blog-w`. Change it in all eight in the same task, or not at all.
 
 **Branches.** Flow `dev -> stg -> main`. Every task starts from an up-to-date `dev`, never from `stg` or `main`, on a branch named `<type>/<short-kebab-case-description>`. Types: `feature`, `fix`, `chore`, `refactor`, `docs`, `test`, `security`. Dependabot's `dependabot/` branches are exempt. Branch names are a convention: no CI check enforces them.
 
@@ -173,7 +175,7 @@ This section is identical in the six product repos: `terracore-back`, `terracore
 - Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
 - Scopes: `api`, `ui`, `db`, `auth`, `ci`, `deploy`, `docs`, `config`, `tests`, `security`, `deps`, `core`, `seo`, `a11y`.
 
-`.commitlintrc.json` enforces both lists, the mandatory scope and the length. `commit-lint.yml` checks every pushed commit and `pr-title.yml` checks the PR title, which is what lands on the base branch after the squash merge. No tool checks the em-dash rule: apply it by hand. Dependabot's commit prefixes in `.github/dependabot.yml` are `chore(deps)` for packages and images and `chore(ci)` for GitHub Actions, so its PRs pass the same checks.
+`.commitlintrc.json` enforces both lists, the mandatory scope and the length. `commit-lint.yml` checks every pushed commit and `pr-title.yml` checks the PR title, which is what lands on the base branch after the squash merge. No tool checks the em-dash rule: apply it by hand. Where a repo has a `.github/dependabot.yml`, its commit prefixes are `chore(deps)` for packages and images and `chore(ci)` for GitHub Actions, so its PRs pass the same checks.
 
 **Pull requests.** Base `dev`, not a draft, one branch and one PR per task. The body is in English with `## What`, `## Why`, `## Test plan` and `## Not verified`; only tick a test-plan item that was actually run, naming the command and its result. Promotion is PR-only and one stage at a time, `dev -> stg` then `stg -> main`, and `validate-pr-base.yml` rejects any other base and head pair. The one exception is a head whose tree is identical to `dev` or `stg` (`git diff --quiet`), the only way to resolve a promotion conflict while both branches are protected. That check reads the base from the event payload, so after retargeting a PR, edit its title or body to fire a fresh `edited` event instead of re-running the old job.
 
@@ -182,7 +184,7 @@ This section is identical in the six product repos: `terracore-back`, `terracore
 1. `~/.claude/CLAUDE.md` on the user's machine: cross-repo defaults.
 2. Global hooks on the user's machine: what runs or is blocked before a tool call.
 3. This repo's `CLAUDE.md`, which wins over layer 1 where they overlap.
-4. The `--allowedTools` list of `claude.yml`, the hard ceiling for a run triggered by the `dev-ft-ready` label.
+4. The `claude_args` of `claude.yml` (its `--allowedTools` list, where it has one), the hard ceiling for the autonomous run its label triggers.
 
 Claude never pushes directly to `dev`, `stg` or `main`, never merges a PR into `dev` by hand and never merges into `stg` or `main`.
 
@@ -190,16 +192,16 @@ Claude never pushes directly to `dev`, `stg` or `main`, never merges a PR into `
 
 Auto-merge is armed with the `PROMOTE_TOKEN` secret, not with the workflow's `GITHUB_TOKEN`. A merge armed with `GITHUB_TOKEN` is made by `github-actions[bot]`, and GitHub starts no workflow for what that token does: no `push` workflow ran on `dev` and the head branch was not deleted. With `PROMOTE_TOKEN` the merge is made by the token's owner, like a manual merge. If the secret is missing, the job fails with an explicit error and the PR stays open.
 
-**Promotions.** `dev -> stg`: `promote-dev-to-stg.yml` opens the PR daily at 10:00 UTC (05:00 Colombia) and merges it once the required checks pass; it needs the same `PROMOTE_TOKEN`. Outside that scheduled job, only the user merges it. `stg -> main`: always merged by the user, by hand, with no exception; green checks are a precondition, never a trigger.
+**Promotions.** `dev -> stg`: `promote-dev-to-stg.yml` opens the PR daily at 10:00 UTC (05:00 Colombia) and merges it once the required checks pass. It opens and merges with the same `PROMOTE_TOKEN`, but waits on the checks with the workflow's own `GITHUB_TOKEN` (`checks: read`, `statuses: read`, `actions: read`): a fine-grained token cannot be granted read access to checks, so `gh pr checks` fails with it and the PR stays open. GitHub may start the scheduled run hours late. Outside that scheduled job, only the user merges it. `stg -> main`: always merged by the user, by hand, with no exception; green checks are a precondition, never a trigger.
 
 **Branch cleanup.** "Automatically delete head branches" is on. On top of it, `delete-merged-branches.yml` runs every 12 hours (04:30 and 16:30 UTC) and deletes the branches of PRs merged into `dev`, skipping `dev`, `stg`, `main`, the default branch, protected and fork branches, branches with an open PR and any branch whose tip moved past the merged PR's head. Run it by hand from Actions with `dry_run` to list what it would delete.
 
-**Shared files.** `automerge-dev.yml`, `commit-lint.yml`, `pr-title.yml`, `validate-pr-base.yml`, `delete-merged-branches.yml`, `promote-dev-to-stg.yml` and `.commitlintrc.json` are byte-identical in the six repos. What differs per repo is `ci.yml`, which runs that stack's gates on every PR (see this repo's done criteria), and the list of required checks in branch protection.
+**Shared files.** `automerge-dev.yml`, `commit-lint.yml`, `pr-title.yml`, `validate-pr-base.yml`, `delete-merged-branches.yml`, `promote-dev-to-stg.yml` and `.commitlintrc.json` are byte-identical in the eight repos. What differs per repo is `ci.yml`, which runs that stack's gates on every PR (see this repo's done criteria), and the list of required checks in branch protection.
 
 <!-- shared-git-flow:end -->
 
-**Never push or merge directly to `dev`, `stg` or `main`.** Netlify deploys to
-production (`okroot.co`) on every push to `main` (`netlify.toml`). All changes
+**Never push or merge directly to `dev`, `stg` or `main`.** Vercel deploys to
+production (`okroot.co`) on every push to `main`. All changes
 go through a PR.
 
 ### Issue labels
@@ -234,7 +236,7 @@ go through a PR.
   validator, for `src/content/recetas/*.md`).
 - CI's `Typecheck & build` job (`.github/workflows/ci.yml`) runs `npm ci`,
   `npm run lint` (`astro check`) and `npm run build`, so both commands above
-  block merge. The separate `Audit dependencies` job (`npm audit
+  block merge. The separate `audit / npm-audit` job (`npm audit
   --audit-level=high`) is `continue-on-error`: it reports but never blocks,
   because the repo has unresolved advisories. CI runs on pull requests only,
   not on push.

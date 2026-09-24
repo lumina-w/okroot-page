@@ -37,27 +37,28 @@ PUBLIC_GA_ID=G-XXXXXXXXXX   # opcional: GA4. Sin esto no carga analítica.
 
 Astro solo expone al cliente las variables con prefijo `PUBLIC_`. Sin las dos de
 Supabase, el form de waitlist corre en **modo demo** (no envía nada). En
-producción hay que definirlas en los env vars de Netlify, o se pierden los
+producción hay que definirlas en los env vars de Vercel, o se pierden los
 registros. `PUBLIC_GA_ID` es opcional: si no está, no se carga ningún script de
 analítica (y aun con él, GA4 solo arranca tras aceptar el banner de cookies).
 Ejecuta
 `supabase/waitlist.sql` en el proyecto para crear la tabla `okroot-waitlist` y su
 Row Level Security (anon solo puede INSERT).
 
-## Deploy (Netlify)
+## Deploy (Vercel)
 
-`netlify.toml` ya está configurado:
+Vercel usa el preset de Astro y `vercel.json` ya está configurado:
 
 - Build con `npm run build`, publicado desde `dist/`; el sitio vive en la raíz
-  del dominio (`okroot.co`, `site` en `astro.config.mjs`).
-- Sin SPA fallback: Astro genera un HTML real por ruta y Netlify sirve
+  del dominio (`okroot.co`, `site` en `astro.config.mjs`). Node sale de
+  `engines` en `package.json`.
+- Sin SPA fallback: Astro genera un HTML real por ruta y Vercel sirve
   `404.html` para rutas desconocidas.
 - Security headers (CSP, HSTS, X-Frame-Options, etc.); el CSP permite
   `connect-src https://*.supabase.co`.
 
-Conecta el repo a Netlify con publish dir `dist`. **Define
-`PUBLIC_SUPABASE_URL` y `PUBLIC_SUPABASE_ANON_KEY` en los env vars de Netlify**
-antes del primer deploy.
+Importa el repo en Vercel (Add New → Project). **Define
+`PUBLIC_SUPABASE_URL` y `PUBLIC_SUPABASE_ANON_KEY` en los env vars de Vercel**
+(Production y Preview) antes del primer deploy.
 
 ## Pendientes
 

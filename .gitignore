@@ -16,8 +16,8 @@ dist-ssr
 !.env.example
 *.local
 
-# Netlify CLI
-.netlify
+# Vercel CLI
+.vercel
 
 # Editor / IDE
 .vscode
