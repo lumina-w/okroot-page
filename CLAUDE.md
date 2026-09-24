@@ -236,7 +236,7 @@ go through a PR.
   validator, for `src/content/recetas/*.md`).
 - CI's `Typecheck & build` job (`.github/workflows/ci.yml`) runs `npm ci`,
   `npm run lint` (`astro check`) and `npm run build`, so both commands above
-  block merge. The separate `Audit dependencies` job (`npm audit
+  block merge. The separate `audit / npm-audit` job (`npm audit
   --audit-level=high`) is `continue-on-error`: it reports but never blocks,
   because the repo has unresolved advisories. CI runs on pull requests only,
   not on push.
