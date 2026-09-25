@@ -12,7 +12,9 @@ celíacos, diabéticos e intolerantes a la lactosa.
 - Iconos inline en build con `astro-icon` + `@iconify-json/lucide`
 - Sitemap auto-generado con `@astrojs/sitemap`
 - Animaciones en CSS puro (sin dependencias de animación)
-- Waitlist en Supabase vía PostgREST (sin SDK, `fetch` directo)
+- Waitlist vía `/api/lead` (Vercel Function en `api/lead.ts`) que guarda en la
+  tabla compartida `public.leads` de Supabase (producción) con la llave
+  service_role, solo del lado del servidor
 - Analítica GA4 con consentimiento (banner de cookies), nunca carga por defecto
 
 ## Desarrollo
@@ -30,19 +32,24 @@ npm run lint      # astro check (type-check)
 Copia `.env.example` a `.env` y rellena:
 
 ```bash
-PUBLIC_SUPABASE_URL=https://TU-PROYECTO.supabase.co
-PUBLIC_SUPABASE_ANON_KEY=tu-anon-public-key
+SUPABASE_URL=https://TU-PROYECTO.supabase.co   # solo servidor, solo Production
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_xxx         # solo servidor, solo Production
 PUBLIC_GA_ID=G-XXXXXXXXXX   # opcional: GA4. Sin esto no carga analítica.
 ```
 
-Astro solo expone al cliente las variables con prefijo `PUBLIC_`. Sin las dos de
-Supabase, el form de waitlist corre en **modo demo** (no envía nada). En
-producción hay que definirlas en los env vars de Vercel, o se pierden los
-registros. `PUBLIC_GA_ID` es opcional: si no está, no se carga ningún script de
-analítica (y aun con él, GA4 solo arranca tras aceptar el banner de cookies).
-Ejecuta
-`supabase/waitlist.sql` en el proyecto para crear la tabla `okroot-waitlist` y su
-Row Level Security (anon solo puede INSERT).
+Astro solo expone al cliente las variables con prefijo `PUBLIC_`. Las de
+Supabase no lo llevan: las lee solo `api/lead.ts` en el servidor. El form de
+waitlist pide nombre, correo y una casilla obligatoria de consentimiento; no
+pide ni guarda datos de salud. La función guarda en `public.leads` (tabla
+compartida con las landings de TerraCore y Lúmina W, `product = 'okroot'`,
+email normalizado a minúsculas, un registro por email) y solo en producción
+(`VERCEL_ENV=production`): en local y en stg responde 503 y no guarda nada. Sin
+las variables de Supabase, producción responde 500 y el form muestra error.
+`PUBLIC_GA_ID` es opcional: si no está, no se carga ningún script de analítica
+(y aun con él, GA4 solo arranca tras aceptar el banner de cookies). La tabla se
+crea ejecutando `supabase/leads.sql` (idéntico en los tres repos) en el
+proyecto de Supabase de producción; tiene RLS sin políticas, así que nadie
+puede leerla ni escribirla con la llave pública.
 
 ## Deploy (Vercel)
 
@@ -53,12 +60,14 @@ Vercel usa el preset de Astro y `vercel.json` ya está configurado:
   `engines` en `package.json`.
 - Sin SPA fallback: Astro genera un HTML real por ruta y Vercel sirve
   `404.html` para rutas desconocidas.
-- Security headers (CSP, HSTS, X-Frame-Options, etc.); el CSP permite
-  `connect-src https://*.supabase.co`.
+- Security headers (CSP, HSTS, X-Frame-Options, etc.). El navegador no
+  habla con Supabase: el form solo llama a `/api/lead` (mismo origen).
+- `api/lead.ts` se despliega como Vercel Function junto al build estático; no
+  corre con `npm run dev` (usa `npx vercel dev`).
 
-Importa el repo en Vercel (Add New → Project). **Define
-`PUBLIC_SUPABASE_URL` y `PUBLIC_SUPABASE_ANON_KEY` en los env vars de Vercel**
-(Production y Preview) antes del primer deploy.
+Importa el repo en Vercel (Add New → Project). **Define `SUPABASE_URL` y
+`SUPABASE_SERVICE_ROLE_KEY` en los env vars de Vercel, solo para Production**,
+antes del deploy. No las definas en Preview: stg no tiene base de datos.
 
 ## Pendientes
 
