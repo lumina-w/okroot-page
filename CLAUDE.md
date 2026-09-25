@@ -122,20 +122,37 @@ scattered literals:
   toggle is a small `<script>` flipping `data-billing` (CSS shows the active
   price).
 
-The waitlist form posts to **Supabase**. `src/components/Waitlist.astro` inserts
-into the `okroot-waitlist` table via PostgREST (no SDK — plain `fetch`, zero
-bundle cost) using `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY`. Astro only
-exposes env vars prefixed `PUBLIC_` to client scripts. When either var is
-missing the form runs in **optimistic-demo mode** (logs, no network) — so
-**production builds on Vercel must have both env vars set**, or signups are
-silently dropped. The anon key is public by design; Row Level Security
-(`supabase/waitlist.sql`: anon may INSERT only) protects the data. The CSP in
-`vercel.json` already allows `connect-src https://*.supabase.co` (plus the
-Google Tag Manager / Analytics origins used by GA4).
+The waitlist form (`src/components/Waitlist.astro`) asks for name, email and
+a required consent checkbox (linking to `/privacidad/` and `/habeas-data/`),
+plus a hidden `website` honeypot. It posts JSON to `/api/lead`, the Vercel
+Function in `api/lead.ts` (repo root `api/`, deployed by Vercel next to the
+static build, no Astro adapter). The browser never talks to Supabase and holds
+no Supabase key. The function:
 
-GA4 reads one more public env var, `PUBLIC_GA_ID` (the `G-XXXXXXXXXX`
-measurement ID). It's optional: leave it unset and no analytics script ever
-loads. See `.env.example` for both Supabase and GA4 vars.
+- trims and lowercases `email` and validates it, requires `name` and
+  `consent: true`, and answers 200 without storing when the honeypot is filled;
+- sets `product = 'okroot'` and `consent_at` (server time) itself, never from
+  the request; `source` is the page path, taken from the same-origin `Referer`
+  or else from the reported path if it looks like one (`/`); `locale` and
+  `user_agent` stay `NULL`; no IP is stored;
+- stores **no health data**: the form does not ask for a condition, and the
+  function writes only whitelisted columns, so a stray field is dropped;
+- inserts into `public.leads`, the table shared with the TerraCore and Lúmina W
+  landings in the production Supabase project, with the service_role key
+  (`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`, server-only). `UNIQUE
+  (product, email)` makes a repeated email answer `200 { ok: true, duplicate:
+  true }` ("ya estás dentro") without a new row; any other storage error
+  answers 502 and the form shows its error, never the success panel.
+
+It only stores when `VERCEL_ENV` is `production`: the Preview deployment (stg)
+and local runs have no database for now and answer 503 `storage_disabled`, so
+the form shows its error there. The CSP in `vercel.json` only needs
+`connect-src 'self'` for the form (plus the Google Tag Manager / Analytics
+origins used by GA4).
+
+GA4 reads one public env var, `PUBLIC_GA_ID` (the `G-XXXXXXXXXX` measurement
+ID). It's optional: leave it unset and no analytics script ever loads. See
+`.env.example` for the Supabase and GA4 vars.
 
 ## Deploy (Vercel)
 
@@ -147,18 +164,26 @@ serves at the domain root (`site: "https://okroot.co"` in `astro.config.mjs`).
 There is no SPA redirect — Astro emits a real HTML file per route, and Vercel
 serves `404.html` for unknown paths.
 
-Set `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` in Vercel env vars (Project
-→ Settings → Environment Variables, Production and Preview) and run `supabase/waitlist.sql` against the
-project, or the production waitlist form silently drops signups (see
-Configuration constants above).
+Vercel also deploys `api/lead.ts` as a Function (it does not run under `astro
+dev`; use `npx vercel dev`, which still answers 503 for a valid signup since
+only production stores). Set `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` in
+Vercel env vars (Project → Settings → Environment Variables) for **Production
+only**, pointing at the shared production Supabase project where
+`supabase/leads.sql` has been applied. Without them production answers 500
+and the form shows an error (see Configuration constants above).
 
 ## Database
 
-No app database, no migration tool. The only table is `okroot-waitlist` in
-Supabase, defined by the single hand-written script `supabase/waitlist.sql`
-(schema + Row Level Security policy). To change the schema, edit that file and
-re-run it against the Supabase project by hand — there is no migrations
-directory or CLI-managed history to keep in sync.
+No app database, no migration tool. The only table this repo writes is
+`public.leads` in the production Supabase project, shared with the TerraCore
+and Lúmina W landings (rows here carry `product = 'okroot'`). It is defined by
+the hand-written script `supabase/leads.sql`, byte-identical in okroot-page,
+terracore-page and luminaw-page: change the three copies together and re-run
+it by hand in the Supabase SQL editor — there is no migrations directory or
+CLI-managed history to keep in sync. RLS is on with no policy and no grants to
+`anon`/`authenticated`: only the service_role key used by `api/lead.ts` can
+write, and nobody can read it through the public API. There is no staging
+database.
 
 ## Git
 
