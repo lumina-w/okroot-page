@@ -114,8 +114,8 @@ scattered literals:
 - `EARLY_ACCESS_SPOTS` — early-access scarcity count on the waitlist. Must be a
   real number; set to `0` to hide the scarcity line.
 - `PRICING` — the Free + Pro model rendered by `Pricing.astro`. `free` is the
-  permanent free tier (`beneficios` list); `pro` is the paid plan (`pruebaDias`
-  free-trial length, `mensual` / `anual` in COP + approx USD, `ahorroPct` on
+  permanent free tier (`beneficios` list); `pro` is the paid plan (no free
+  trial; `mensual` / `anual` in COP + approx USD, `ahorroPct` on
   annual, and the `extra` list shown above "Todo lo de Gratis, y además:").
   Edit these numbers/lists and the Pricing section updates itself; keep all copy
   free of medical claims and tech-stack names. The Pro card's monthly/annual

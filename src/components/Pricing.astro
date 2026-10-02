@@ -20,9 +20,8 @@ const anualPorMes = Math.round(pro.anual.cop / 12);
         Empieza gratis. Mejora a Pro cuando quieras.
       </h2>
       <p class="mt-4 text-lg leading-relaxed text-muted">
-        La versión gratuita es tuya para siempre. Pro lo pruebas{" "}
-        <strong class="text-purple">{pro.pruebaDias} días gratis</strong>,
-        sin tarjeta. Sin letra pequeña.
+        La versión gratuita es tuya para siempre, con 30 escaneos al mes.
+        Pro quita el límite. Sin letra pequeña.
       </p>
     </header>
 
@@ -50,7 +49,6 @@ const anualPorMes = Math.round(pro.anual.cop / 12);
         id="precio-pro"
         data-billing="anual"
       >
-        <span class="precio-card__flag">{pro.pruebaDias} días gratis</span>
         <h3 class="precio-card__name">{pro.nombre}</h3>
 
         {/* Toggle de facturación */}
@@ -100,11 +98,10 @@ const anualPorMes = Math.round(pro.anual.cop / 12);
           {pro.extra.map((b) => <li>{b}</li>)}
         </ul>
         <a href="/#lista-de-espera" class="btn btn-primary btn-lg w-full">
-          Probar Pro {pro.pruebaDias} días
+          Quiero Pro
         </a>
         <p class="precio-card__nota">
-          {pro.pruebaDias} días gratis, luego el plan que elijas. Cancela cuando
-          quieras.
+          Elige mensual o anual. Cancela cuando quieras.
         </p>
       </article>
     </div>
@@ -143,20 +140,6 @@ const anualPorMes = Math.round(pro.anual.cop / 12);
     border-color: var(--color-primary);
     background: var(--root-violet-soft);
     box-shadow: 0 24px 60px -30px color-mix(in srgb, var(--color-primary) 60%, transparent);
-  }
-  .precio-card__flag {
-    position: absolute;
-    top: -0.75rem;
-    left: 1.75rem;
-    font-family: var(--font-sans);
-    font-weight: 600;
-    font-size: 0.6875rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 0.3rem 0.7rem;
-    border-radius: 9999px;
-    background: var(--color-primary);
-    color: #fff;
   }
   .precio-card__name {
     font-family: var(--font-display);
