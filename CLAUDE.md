@@ -114,28 +114,45 @@ scattered literals:
 - `EARLY_ACCESS_SPOTS` — early-access scarcity count on the waitlist. Must be a
   real number; set to `0` to hide the scarcity line.
 - `PRICING` — the Free + Pro model rendered by `Pricing.astro`. `free` is the
-  permanent free tier (`beneficios` list); `pro` is the paid plan (`pruebaDias`
-  free-trial length, `mensual` / `anual` in COP + approx USD, `ahorroPct` on
+  permanent free tier (`beneficios` list); `pro` is the paid plan (no free
+  trial; `mensual` / `anual` in COP + approx USD, `ahorroPct` on
   annual, and the `extra` list shown above "Todo lo de Gratis, y además:").
   Edit these numbers/lists and the Pricing section updates itself; keep all copy
   free of medical claims and tech-stack names. The Pro card's monthly/annual
   toggle is a small `<script>` flipping `data-billing` (CSS shows the active
   price).
 
-The waitlist form posts to **Supabase**. `src/components/Waitlist.astro` inserts
-into the `okroot-waitlist` table via PostgREST (no SDK — plain `fetch`, zero
-bundle cost) using `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY`. Astro only
-exposes env vars prefixed `PUBLIC_` to client scripts. When either var is
-missing the form runs in **optimistic-demo mode** (logs, no network) — so
-**production builds on Vercel must have both env vars set**, or signups are
-silently dropped. The anon key is public by design; Row Level Security
-(`supabase/waitlist.sql`: anon may INSERT only) protects the data. The CSP in
-`vercel.json` already allows `connect-src https://*.supabase.co` (plus the
-Google Tag Manager / Analytics origins used by GA4).
+The waitlist form (`src/components/Waitlist.astro`) asks for name, email and
+a required consent checkbox (linking to `/privacidad/` and `/habeas-data/`),
+plus a hidden `website` honeypot. It posts JSON to `/api/lead`, the Vercel
+Function in `api/lead.ts` (repo root `api/`, deployed by Vercel next to the
+static build, no Astro adapter). The browser never talks to Supabase and holds
+no Supabase key. The function:
 
-GA4 reads one more public env var, `PUBLIC_GA_ID` (the `G-XXXXXXXXXX`
-measurement ID). It's optional: leave it unset and no analytics script ever
-loads. See `.env.example` for both Supabase and GA4 vars.
+- trims and lowercases `email` and validates it, requires `name` and
+  `consent: true`, and answers 200 without storing when the honeypot is filled;
+- sets `product = 'okroot'` and `consent_at` (server time) itself, never from
+  the request; `source` is the page path, taken from the same-origin `Referer`
+  or else from the reported path if it looks like one (`/`); `locale` and
+  `user_agent` stay `NULL`; no IP is stored;
+- stores **no health data**: the form does not ask for a condition, and the
+  function writes only whitelisted columns, so a stray field is dropped;
+- inserts into `public.leads`, the table shared with the TerraCore and Lúmina W
+  landings in the production Supabase project, with the service_role key
+  (`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`, server-only). `UNIQUE
+  (product, email)` makes a repeated email answer `200 { ok: true, duplicate:
+  true }` ("ya estás dentro") without a new row; any other storage error
+  answers 502 and the form shows its error, never the success panel.
+
+It only stores when `VERCEL_ENV` is `production`: the Preview deployment (stg)
+and local runs have no database for now and answer 503 `storage_disabled`, so
+the form shows its error there. The CSP in `vercel.json` only needs
+`connect-src 'self'` for the form (plus the Google Tag Manager / Analytics
+origins used by GA4).
+
+GA4 reads one public env var, `PUBLIC_GA_ID` (the `G-XXXXXXXXXX` measurement
+ID). It's optional: leave it unset and no analytics script ever loads. See
+`.env.example` for the Supabase and GA4 vars.
 
 ## Deploy (Vercel)
 
@@ -147,18 +164,42 @@ serves at the domain root (`site: "https://okroot.co"` in `astro.config.mjs`).
 There is no SPA redirect — Astro emits a real HTML file per route, and Vercel
 serves `404.html` for unknown paths.
 
-Set `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` in Vercel env vars (Project
-→ Settings → Environment Variables, Production and Preview) and run `supabase/waitlist.sql` against the
-project, or the production waitlist form silently drops signups (see
-Configuration constants above).
+Vercel also deploys `api/lead.ts` as a Function (it does not run under `astro
+dev`; use `npx vercel dev`, which still answers 503 for a valid signup since
+only production stores). Set `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` in
+Vercel env vars (Project → Settings → Environment Variables) for **Production
+only**, pointing at the shared production Supabase project where
+`supabase/leads.sql` has been applied. Without them production answers 500
+and the form shows an error (see Configuration constants above).
 
 ## Database
 
-No app database, no migration tool. The only table is `okroot-waitlist` in
-Supabase, defined by the single hand-written script `supabase/waitlist.sql`
-(schema + Row Level Security policy). To change the schema, edit that file and
-re-run it against the Supabase project by hand — there is no migrations
-directory or CLI-managed history to keep in sync.
+No app database, no migration tool. The only table this repo writes is
+`public.leads` in the production Supabase project, shared with the TerraCore
+and Lúmina W landings (rows here carry `product = 'okroot'`). It is defined by
+the hand-written script `supabase/leads.sql`, byte-identical in okroot-page,
+terracore-page and luminaw-page: change the three copies together and re-run
+it by hand in the Supabase SQL editor — there is no migrations directory or
+CLI-managed history to keep in sync. RLS is on with no policy and no grants to
+`anon`/`authenticated`: only the service_role key used by `api/lead.ts` can
+write, and nobody can read it through the public API. There is no staging
+database.
+
+## CI runner: ephemeral `[self-hosted, build, lumina-w]`
+
+CI and automation jobs run on ephemeral JIT runners of the `lumina-w` org on the build VPS
+(VPS A). One listener (`gha-listener-lumina-w.service`, system user `gha-runner`, rootless
+Docker) registers a single-use runner per job inside a `--rm` container with no volumes, no
+host Docker socket, `cap-drop ALL` and `no-new-privileges`. One job at a time: jobs from every
+repo in the org share one queue. The shared workflows in `lumina-w/agents` get the runner
+through their `runner-label: '["self-hosted", "build", "lumina-w"]'` input.
+
+| Moved to `[self-hosted, build, lumina-w]` | Still on `ubuntu-latest` | Why |
+|---|---|---|
+| `ci.yml` → `build`, `audit`; `pr-title.yml`, `validate-pr-base.yml`; `commit-lint.yml`; `promote-dev-to-stg.yml`; `automerge-dev.yml`, `delete-merged-branches.yml`, `claude.yml`, `claude-code-review.yml` | |  |
+
+A job can only move to the ephemeral runner if it needs no Docker daemon (`services:`,
+`container:`, actions that `docker run`, image builds) and no `sudo`/`apt-get`.
 
 ## Git
 
@@ -166,37 +207,7 @@ directory or CLI-managed history to keep in sync.
 
 ### Shared git flow
 
-This section is identical in the eight Lúmina W repos: `terracore-back`, `terracore-front`, `terracore-page`, `okroot-back`, `okroot-front`, `okroot-page`, `luminaw-page` and `blog-w`. Change it in all eight in the same task, or not at all.
-
-**Branches.** Flow `dev -> stg -> main`. Every task starts from an up-to-date `dev`, never from `stg` or `main`, on a branch named `<type>/<short-kebab-case-description>`. Types: `feature`, `fix`, `chore`, `refactor`, `docs`, `test`, `security`. Dependabot's `dependabot/` branches are exempt. Branch names are a convention: no CI check enforces them.
-
-**Commits and PR titles.** Conventional Commits: `<type>(<scope>): <imperative summary>`, in English, lowercase after the colon, no trailing period, at most 72 characters, no em-dash (U+2014). The scope is mandatory.
-
-- Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
-- Scopes: `api`, `ui`, `db`, `auth`, `ci`, `deploy`, `docs`, `config`, `tests`, `security`, `deps`, `core`, `seo`, `a11y`.
-
-`.commitlintrc.json` enforces both lists, the mandatory scope and the length. `commit-lint.yml` checks every pushed commit and `pr-title.yml` checks the PR title, which is what lands on the base branch after the squash merge. No tool checks the em-dash rule: apply it by hand. Where a repo has a `.github/dependabot.yml`, its commit prefixes are `chore(deps)` for packages and images and `chore(ci)` for GitHub Actions, so its PRs pass the same checks.
-
-**Pull requests.** Base `dev`, not a draft, one branch and one PR per task. The body is in English with `## What`, `## Why`, `## Test plan` and `## Not verified`; only tick a test-plan item that was actually run, naming the command and its result. Promotion is PR-only and one stage at a time, `dev -> stg` then `stg -> main`, and `validate-pr-base.yml` rejects any other base and head pair. The one exception is a head whose tree is identical to `dev` or `stg` (`git diff --quiet`), the only way to resolve a promotion conflict while both branches are protected. That check reads the base from the event payload, so after retargeting a PR, edit its title or body to fire a fresh `edited` event instead of re-running the old job.
-
-**Claude.** Claude may commit, push and open the PR without asking: this flow is the standing authorization, for the autonomous dev agent (`claude.yml`) and interactive runs alike. Four layers apply, each one only narrowing the one above it:
-
-1. `~/.claude/CLAUDE.md` on the user's machine: cross-repo defaults.
-2. Global hooks on the user's machine: what runs or is blocked before a tool call.
-3. This repo's `CLAUDE.md`, which wins over layer 1 where they overlap.
-4. The `claude_args` of `claude.yml` (its `--allowedTools` list, where it has one), the hard ceiling for the autonomous run its label triggers.
-
-Claude never pushes directly to `dev`, `stg` or `main`, never merges a PR into `dev` by hand and never merges into `stg` or `main`.
-
-**Merging into `dev` is automatic.** `automerge-dev.yml` arms squash auto-merge on every non-draft PR into `dev` from a branch of this repo, with no label and no human step. Branch protection holds the merge until the required checks are green and the branch is up to date; a red check leaves the PR open. Two kinds of PR are left out on purpose. Fork PRs, so an outside branch cannot merge itself. Dependabot PRs (author `dependabot[bot]`), which wait for the user to review and merge them. The job reads the PR author, not `github.actor`, which changes when someone reopens the PR, and it does not exclude every bot, since a PR opened by the `claude.yml` agent can have a bot author. Everything else merges with 0 approvals once CI is green, including a PR nobody read: that is the accepted trade-off.
-
-Auto-merge is armed with the `PROMOTE_TOKEN` secret, not with the workflow's `GITHUB_TOKEN`. A merge armed with `GITHUB_TOKEN` is made by `github-actions[bot]`, and GitHub starts no workflow for what that token does: no `push` workflow ran on `dev` and the head branch was not deleted. With `PROMOTE_TOKEN` the merge is made by the token's owner, like a manual merge. If the secret is missing, the job fails with an explicit error and the PR stays open.
-
-**Promotions.** `dev -> stg`: `promote-dev-to-stg.yml` opens the PR daily at 10:00 UTC (05:00 Colombia) and merges it once the required checks pass. It opens and merges with the same `PROMOTE_TOKEN`, but waits on the checks with the workflow's own `GITHUB_TOKEN` (`checks: read`, `statuses: read`, `actions: read`): a fine-grained token cannot be granted read access to checks, so `gh pr checks` fails with it and the PR stays open. GitHub may start the scheduled run hours late. Outside that scheduled job, only the user merges it. `stg -> main`: always merged by the user, by hand, with no exception; green checks are a precondition, never a trigger.
-
-**Branch cleanup.** "Automatically delete head branches" is on. On top of it, `delete-merged-branches.yml` runs every 12 hours (04:30 and 16:30 UTC) and deletes the branches of PRs merged into `dev`, skipping `dev`, `stg`, `main`, the default branch, protected and fork branches, branches with an open PR and any branch whose tip moved past the merged PR's head. Run it by hand from Actions with `dry_run` to list what it would delete.
-
-**Shared files.** `automerge-dev.yml`, `commit-lint.yml`, `pr-title.yml`, `validate-pr-base.yml`, `delete-merged-branches.yml`, `promote-dev-to-stg.yml` and `.commitlintrc.json` are byte-identical in the eight repos. What differs per repo is `ci.yml`, which runs that stack's gates on every PR (see this repo's done criteria), and the list of required checks in branch protection.
+@.claude/shared-git-flow.md
 
 <!-- shared-git-flow:end -->
 
