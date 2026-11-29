@@ -1,5 +1,6 @@
 name: CI
 
+# Thin caller for gitleaks. Logic in lumina-w/agents (shared-gitleaks.yml).
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -14,7 +15,7 @@ concurrency:
 jobs:
   build:
     name: Typecheck & build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, build, lumina-w]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -33,25 +34,28 @@ jobs:
       - name: Build
         run: npm run build
 
-  security:
-    name: Audit dependencies
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
+  # npm audit (high + critical), informative, not blocking: the repo currently
+  # has unresolved high/critical advisories. Flip to a hard gate
+  # (blocking: true) once those are triaged, or branch protection will require
+  # a check that is permanently red. Logic in lumina-w/agents
+  # (shared-security-audit-node.yml).
+  audit:
+    uses: lumina-w/agents/.github/workflows/shared-security-audit-node.yml@v4
+    with:
+      runner-label: '["self-hosted", "build", "lumina-w"]'
+      package-manager: npm
+      node-version: "22"
+      timeout-minutes: 10
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: npm audit (high + critical)
-        # Informative, not blocking: the repo currently has unresolved high/
-        # critical advisories (see PR description). Flip to a hard gate once
-        # those are triaged, or branch protection will require a check that
-        # is permanently red.
-        run: npm audit --audit-level=high
-        continue-on-error: true
+  # gitleaks-action lists the PR's commits to scan only the diff, which needs
+  # pull-requests: read. GITLEAKS_LICENSE has to exist in both the Actions
+  # and the Dependabot secret stores (see shared-gitleaks.yml).
+  gitleaks:
+    uses: lumina-w/agents/.github/workflows/shared-gitleaks.yml@v4
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      runner-label: '["self-hosted", "build", "lumina-w"]'
+    secrets:
+      GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}

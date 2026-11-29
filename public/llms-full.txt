@@ -27,7 +27,7 @@ Para quien tiene celiaquía, diabetes o intolerancia a la lactosa, o las tres a 
 - Los cupos de early access se abren por tandas; se avisa por correo cuando es el turno.
 - Plan mensual: 59.900 COP (aproximadamente 15 USD).
 - Plan anual: 449.000 COP (aproximadamente 112 USD), con ahorro aproximado del 38% frente al mensual.
-- Beneficios del plan: escaneo ilimitado de etiquetas; un perfil para las tres condiciones a la vez; alertas de ingredientes según tu perfil; recetas verificadas para tus restricciones; funciona sin conexión.
+- Plan gratuito: 30 escaneos de etiquetas al mes. Pro: escaneo ilimitado de etiquetas; un perfil para las tres condiciones a la vez; alertas de ingredientes según tu perfil; recetas verificadas para tus restricciones; funciona sin conexión.
 
 ## Preguntas frecuentes
 

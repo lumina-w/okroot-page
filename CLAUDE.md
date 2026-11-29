@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Marketing landing page for **Root** (brand "OKRoot") — a personalized-nutrition
 app for celiacs, diabetics, and lactose-intolerant users. Spanish-language copy.
-Static **Astro** site, deployed to Netlify at the `okroot.co` domain root.
+Static **Astro** site, deployed to Vercel at the `okroot.co` domain root.
 
 ## Commands
 
@@ -114,93 +114,106 @@ scattered literals:
 - `EARLY_ACCESS_SPOTS` — early-access scarcity count on the waitlist. Must be a
   real number; set to `0` to hide the scarcity line.
 - `PRICING` — the Free + Pro model rendered by `Pricing.astro`. `free` is the
-  permanent free tier (`beneficios` list); `pro` is the paid plan (`pruebaDias`
-  free-trial length, `mensual` / `anual` in COP + approx USD, `ahorroPct` on
+  permanent free tier (`beneficios` list); `pro` is the paid plan (no free
+  trial; `mensual` / `anual` in COP + approx USD, `ahorroPct` on
   annual, and the `extra` list shown above "Todo lo de Gratis, y además:").
   Edit these numbers/lists and the Pricing section updates itself; keep all copy
   free of medical claims and tech-stack names. The Pro card's monthly/annual
   toggle is a small `<script>` flipping `data-billing` (CSS shows the active
   price).
 
-The waitlist form posts to **Supabase**. `src/components/Waitlist.astro` inserts
-into the `okroot-waitlist` table via PostgREST (no SDK — plain `fetch`, zero
-bundle cost) using `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY`. Astro only
-exposes env vars prefixed `PUBLIC_` to client scripts. When either var is
-missing the form runs in **optimistic-demo mode** (logs, no network) — so
-**production builds on Netlify must have both env vars set**, or signups are
-silently dropped. The anon key is public by design; Row Level Security
-(`supabase/waitlist.sql`: anon may INSERT only) protects the data. The CSP in
-`netlify.toml` already allows `connect-src https://*.supabase.co` (plus the
-Google Tag Manager / Analytics origins used by GA4).
+The waitlist form (`src/components/Waitlist.astro`) asks for name, email and
+a required consent checkbox (linking to `/privacidad/` and `/habeas-data/`),
+plus a hidden `website` honeypot. It posts JSON to `/api/lead`, the Vercel
+Function in `api/lead.ts` (repo root `api/`, deployed by Vercel next to the
+static build, no Astro adapter). The browser never talks to Supabase and holds
+no Supabase key. The function:
 
-GA4 reads one more public env var, `PUBLIC_GA_ID` (the `G-XXXXXXXXXX`
-measurement ID). It's optional: leave it unset and no analytics script ever
-loads. See `.env.example` for both Supabase and GA4 vars.
+- trims and lowercases `email` and validates it, requires `name` and
+  `consent: true`, and answers 200 without storing when the honeypot is filled;
+- sets `product = 'okroot'` and `consent_at` (server time) itself, never from
+  the request; `source` is the page path, taken from the same-origin `Referer`
+  or else from the reported path if it looks like one (`/`); `locale` and
+  `user_agent` stay `NULL`; no IP is stored;
+- stores **no health data**: the form does not ask for a condition, and the
+  function writes only whitelisted columns, so a stray field is dropped;
+- inserts into `public.leads`, the table shared with the TerraCore and Lúmina W
+  landings in the production Supabase project, with the service_role key
+  (`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`, server-only). `UNIQUE
+  (product, email)` makes a repeated email answer `200 { ok: true, duplicate:
+  true }` ("ya estás dentro") without a new row; any other storage error
+  answers 502 and the form shows its error, never the success panel.
 
-## Deploy (Netlify)
+It only stores when `VERCEL_ENV` is `production`: the Preview deployment (stg)
+and local runs have no database for now and answer 503 `storage_disabled`, so
+the form shows its error there. The CSP in `vercel.json` only needs
+`connect-src 'self'` for the form (plus the Google Tag Manager / Analytics
+origins used by GA4).
 
-`netlify.toml` is the source of truth: build → `dist`, strict security headers
-including a tight CSP, and immutable caching for hashed `/_astro/*`. The site
+GA4 reads one public env var, `PUBLIC_GA_ID` (the `G-XXXXXXXXXX` measurement
+ID). It's optional: leave it unset and no analytics script ever loads. See
+`.env.example` for the Supabase and GA4 vars.
+
+## Deploy (Vercel)
+
+Vercel builds with the Astro preset (`npm run build` → `dist`, Node from
+`engines` in `package.json`). `vercel.json` is the source of truth for strict
+security headers including a tight CSP, and immutable caching for hashed
+`/_astro/*`. The site
 serves at the domain root (`site: "https://okroot.co"` in `astro.config.mjs`).
-There is no SPA redirect — Astro emits a real HTML file per route, and Netlify
+There is no SPA redirect — Astro emits a real HTML file per route, and Vercel
 serves `404.html` for unknown paths.
 
-Set `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` in Netlify env vars (Site
-settings → Environment variables) and run `supabase/waitlist.sql` against the
-project, or the production waitlist form silently drops signups (see
-Configuration constants above).
+Vercel also deploys `api/lead.ts` as a Function (it does not run under `astro
+dev`; use `npx vercel dev`, which still answers 503 for a valid signup since
+only production stores). Set `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` in
+Vercel env vars (Project → Settings → Environment Variables) for **Production
+only**, pointing at the shared production Supabase project where
+`supabase/leads.sql` has been applied. Without them production answers 500
+and the form shows an error (see Configuration constants above).
 
 ## Database
 
-No app database, no migration tool. The only table is `okroot-waitlist` in
-Supabase, defined by the single hand-written script `supabase/waitlist.sql`
-(schema + Row Level Security policy). To change the schema, edit that file and
-re-run it against the Supabase project by hand — there is no migrations
-directory or CLI-managed history to keep in sync.
+No app database, no migration tool. The only table this repo writes is
+`public.leads` in the production Supabase project, shared with the TerraCore
+and Lúmina W landings (rows here carry `product = 'okroot'`). It is defined by
+the hand-written script `supabase/leads.sql`, byte-identical in okroot-page,
+terracore-page and luminaw-page: change the three copies together and re-run
+it by hand in the Supabase SQL editor — there is no migrations directory or
+CLI-managed history to keep in sync. RLS is on with no policy and no grants to
+`anon`/`authenticated`: only the service_role key used by `api/lead.ts` can
+write, and nobody can read it through the public API. There is no staging
+database.
+
+## CI runner: ephemeral `[self-hosted, build, lumina-w]`
+
+CI and automation jobs run on ephemeral JIT runners of the `lumina-w` org on the build VPS
+(VPS A). One listener (`gha-listener-lumina-w.service`, system user `gha-runner`, rootless
+Docker) registers a single-use runner per job inside a `--rm` container with no volumes, no
+host Docker socket, `cap-drop ALL` and `no-new-privileges`. One job at a time: jobs from every
+repo in the org share one queue. The shared workflows in `lumina-w/agents` get the runner
+through their `runner-label: '["self-hosted", "build", "lumina-w"]'` input.
+
+| Moved to `[self-hosted, build, lumina-w]` | Still on `ubuntu-latest` | Why |
+|---|---|---|
+| `ci.yml` → `build`, `audit`; `pr-title.yml`, `validate-pr-base.yml`; `commit-lint.yml`; `promote-dev-to-stg.yml`; `automerge-dev.yml`, `delete-merged-branches.yml`, `claude.yml`, `claude-code-review.yml` | |  |
+
+A job can only move to the ephemeral runner if it needs no Docker daemon (`services:`,
+`container:`, actions that `docker run`, image builds) and no `sudo`/`apt-get`.
 
 ## Git
 
-Flow: `dev -> stg -> main`. All new work starts from `dev`, never from `stg` or
-`main`.
+<!-- shared-git-flow:start -->
 
-**Branches:** `<type>/<kebab-case-description>`. Allowed types: `feature`,
-`fix`, `chore`, `refactor`, `docs`, `test`, `security`, e.g.
-`fix/corrupt-lockfile-yargs`, `chore/remove-vendored-frontend-design-skill`.
-Two early PRs used `claude/<slug>` instead; that pattern isn't the current
-convention.
+### Shared git flow
 
-**Commits:** Conventional Commits in English,
-`<type>(<scope>): <imperative summary>`, with a mandatory scope, lowercase
-after the colon, no trailing period, under ~72 characters, no em-dash
-(U+2014). Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`,
-`build`, `ci`, `chore`, `revert`. Scopes: `api`, `ui`, `db`, `auth`, `ci`,
-`deploy`, `docs`, `config`, `tests`, `security`, `deps`, `core`. History on
-`main` is squashed to a single commit, so recent merged PR titles are the only
-evidence of the earlier convention.
+@.claude/shared-git-flow.md
 
-**Pull requests:** the title follows the commit convention above (PRs are
-squash-merged, so the title becomes the commit). The body is in English with
-`## What`, `## Why`, `## Test plan` and `## Not verified`. Only tick a
-test-plan item you ran, naming the real command and its result.
+<!-- shared-git-flow:end -->
 
-**Never push or merge directly to `dev`, `stg` or `main`.** Netlify deploys to
-production (`okroot.co`) on every push to `main` (`netlify.toml`). All changes
+**Never push or merge directly to `dev`, `stg` or `main`.** Vercel deploys to
+production (`okroot.co`) on every push to `main`. All changes
 go through a PR.
-
-### Claude workflow
-
-Claude may commit, push and open pull requests in this repo, but only through
-this flow, with one branch and one PR per task:
-
-1. `git fetch`, then create the task branch from an up-to-date `dev` (never
-   from `stg` or `main`), named as described above.
-2. Commit on that branch following the commit convention above, run the done
-   criteria first, and push only that branch.
-3. Open the PR with base `dev`. Merging into `dev` is squash only.
-4. Promotion is also PR-only, one stage at a time: `dev -> stg`, then
-   `stg -> main`. Never open a PR that skips a stage.
-5. Never push to or merge into `dev`, `stg` or `main`, and never merge a PR
-   unless the user says so explicitly.
 
 ### Issue labels
 
@@ -234,7 +247,7 @@ this flow, with one branch and one PR per task:
   validator, for `src/content/recetas/*.md`).
 - CI's `Typecheck & build` job (`.github/workflows/ci.yml`) runs `npm ci`,
   `npm run lint` (`astro check`) and `npm run build`, so both commands above
-  block merge. The separate `Audit dependencies` job (`npm audit
+  block merge. The separate `audit / npm-audit` job (`npm audit
   --audit-level=high`) is `continue-on-error`: it reports but never blocks,
   because the repo has unresolved advisories. CI runs on pull requests only,
   not on push.

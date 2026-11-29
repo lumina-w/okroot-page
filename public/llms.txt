@@ -15,7 +15,7 @@ OKRoot es una herramienta de apoyo para decidir, no un sustituto del criterio m�
 ## Producto
 
 - App web que se instala desde el navegador, sin App Store ni Play Store.
-- Escaneo ilimitado de etiquetas e identificación de ingredientes y trazas según tu perfil.
+- Escaneo de etiquetas (30 al mes en el plan gratuito, ilimitado en Pro) e identificación de ingredientes y trazas según tu perfil.
 - Un solo perfil cubre tus tres condiciones a la vez.
 - Funciona sin conexión; el diario y el perfil se sincronizan al recuperar señal.
 - Hoy afinada para celiaquía, diabetes tipo 2 e intolerancia a la lactosa, en etiquetas en español del mercado colombiano.
