@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 316)
+Total output lines: 52
+
 Warning: truncated output (original token count: 470)
 Total output lines: 68
 
@@ -5,6 +8,8 @@ name: CI
 
 # Thin caller for gitleaks. Logic in lumina-w/agents (shared-gitleaks.yml).
 on:
+  push:
+    branches: ['**']
   pull_request:
     types: [opened, synchronize, reopened]
 
@@ -28,10 +33,7 @@ jobs:
           node-version: "22"
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Typecheck (astro che…170 tokens truncated… to scan only the diff, which needs
+      - name: Install depende…16 tokens truncated…170 tokens truncated… to scan only the diff, which needs
   # pull-requests: read. GITLEAKS_LICENSE has to exist in both the Actions
   # and the Dependabot secret stores (see shared-gitleaks.yml).
   gitleaks:
