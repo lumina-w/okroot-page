@@ -1,9 +1,3 @@
-Warning: truncated output (original token count: 316)
-Total output lines: 52
-
-Warning: truncated output (original token count: 470)
-Total output lines: 68
-
 name: CI
 
 # Thin caller for gitleaks. Logic in lumina-w/agents (shared-gitleaks.yml).
@@ -33,7 +27,29 @@ jobs:
           node-version: "22"
           cache: npm
 
-      - name: Install depende…16 tokens truncated…170 tokens truncated… to scan only the diff, which needs
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (astro check)
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+  # npm audit (high + critical), informative, not blocking: the repo currently
+  # has unresolved high/critical advisories. Flip to a hard gate
+  # (blocking: true) once those are triaged, or branch protection will require
+  # a check that is permanently red. Logic in lumina-w/agents
+  # (shared-security-audit-node.yml).
+  audit:
+    uses: lumina-w/agents/.github/workflows/shared-security-audit-node.yml@v4
+    with:
+      runner-label: ubuntu-latest
+      package-manager: npm
+      node-version: "22"
+      timeout-minutes: 10
+
+  # gitleaks-action lists the PR's commits to scan only the diff, which needs
   # pull-requests: read. GITLEAKS_LICENSE has to exist in both the Actions
   # and the Dependabot secret stores (see shared-gitleaks.yml).
   gitleaks:
